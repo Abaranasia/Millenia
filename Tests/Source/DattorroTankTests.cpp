@@ -1789,6 +1789,35 @@ public:
             expect (worstRate <= maxRate * 1.001 + floatStepRate, "Jitter log-rate " + juce::String (worstRate, 5) + " exceeds the limit");
         }
 
+        beginTest ("SizeGlide: a non-finite or non-positive target is ignored (no NaN poisoning)");
+        {
+            const float invalidTargets[] = { std::numeric_limits<float>::quiet_NaN(),
+                                             std::numeric_limits<float>::infinity(),
+                                             -std::numeric_limits<float>::infinity(),
+                                             0.0f,
+                                             -1.0f };
+
+            for (const float invalid : invalidTargets)
+            {
+                SizeGlide glide;
+                glide.prepare (sampleRate, maxRate, tau);
+                glide.snapTo (1.0f);
+                glide.setTarget (invalid);
+
+                expect (! glide.isMoving(), "An invalid target started a glide: " + juce::String (invalid));
+                expectEquals (glide.getTarget(), 1.0f, "An invalid target replaced the stored target: " + juce::String (invalid));
+
+                bool allFinite = true;
+                for (int n = 0; n < 1000; ++n)
+                    allFinite = allFinite && std::isfinite (glide.next());
+                expect (allFinite, "Non-finite Size after an invalid target: " + juce::String (invalid));
+
+                // The glide must still work afterwards.
+                glide.setTarget (0.5f);
+                expect (glide.isMoving(), "A valid target after an invalid one did not start a glide");
+            }
+        }
+
         beginTest ("Tank: a constant Size is bit-identical whether or not it is re-asserted every sample");
         {
             std::vector<float> a, b;
