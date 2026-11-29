@@ -61,8 +61,15 @@ public:
         moving = false;
     }
 
+    // A NaN, infinite or non-positive Size has no logarithm: it would put NaN
+    // into the glide state (std::clamp passes NaN through) and from there into
+    // the delay-line lengths. Ignore it and keep the current target. The
+    // caller owns the valid range; this only guards the log domain.
     void setTarget (float size) noexcept
     {
+        if (! std::isfinite (size) || size <= 0.0f)
+            return;
+
         if (size == targetSize)
             return;
 
