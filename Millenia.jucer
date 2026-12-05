@@ -2,7 +2,9 @@
 
 <JUCERPROJECT id="JWoctb" name="Millenia" projectType="audioplug" useAppConfig="0"
               addUsingNamespaceToJuceHeader="0" jucerFormatVersion="1" companyName="Altera"
-              companyWebsite="www.alteraorbe.com" pluginFormats="buildVST3,buildAU,buildStandalone">
+              companyWebsite="www.alteraorbe.com" pluginFormats="buildVST3,buildAU,buildStandalone"
+              pluginManufacturerCode="Altr" pluginCode="Mill" bundleIdentifier="com.altera.millenia"
+              version="1.0.0">
   <MAINGROUP id="yZeShd" name="Millenia">
     <GROUP id="{FFED4634-69E5-8D4C-1849-D7AC761AD94F}" name="Source">
       <FILE id="aSKNtM" name="PluginProcessor.cpp" compile="1" resource="0"
