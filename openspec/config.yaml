@@ -1,0 +1,45 @@
+schema: spec-driven
+artifact_store: hybrid   # openspec files + Engram
+strict_tdd: true
+
+context: |
+  Project: millenia (Abaranasia) - JUCE shimmer-reverb audio plugin (VST3 + Standalone), C++17, Windows/Visual Studio 2026.
+  Build system: Projucer (Millenia.jucer, Tests/MilleniaTests.jucer); Builds/ and JuceLibraryCode/ are generated and gitignored.
+  Architecture: Source/PluginProcessor|Editor|Parameters|StateSchema (APVTS shell) + Source/DSP (ShimmerReverbEngine, DattorroTank, PitchShifter, LoopCapture, SafetyLimiter, ...).
+  Tests: Tests/Source/*.cpp compiled into MilleniaTests console app (juce::UnitTest; modules core/audio_basics/audio_formats/dsp only).
+  Note: the test project links juce_audio_processors, so APVTS/PluginProcessor logic can be unit-tested (e.g. StateSchemaTests, EngineParameterSmoothingTests).
+  Conventions: audio-thread safety, golden-hash DSP tests, tuning constants documented with measured values; see AGENTS.md and .claude/skills/.
+  Branching: stacked branches, conventional commits, no AI attribution in commits.
+
+testing:
+  strict_tdd: true
+  runner:
+    framework: juce::UnitTest (custom console app, Tests/Source/Main.cpp)
+    build: 'MSBuild Tests/Builds/VisualStudio2026/MilleniaTests_ConsoleApp.vcxproj -p:Configuration=Release -p:Platform=x64'
+    run: 'Tests/Builds/VisualStudio2026/x64/Release/ConsoleApp/MilleniaTests.exe  (prints "ALL TESTS PASSED (0 failures)"; exe is not currently built; build first)'
+  layers:
+    unit: true
+    integration: false
+    e2e: false
+  coverage: {available: false}
+  quality:
+    linter: false
+    type_checker: false   # compiler warnings only (MSVC)
+    formatter: false
+  notes:
+    - New .cpp in a .jucer needs Projucer resave: "H:\Proyectos\Juce\Projucer\Projucer.exe" --resave <path>.jucer
+    - Build Millenia_SharedCode.vcxproj before Millenia_StandalonePlugin.vcxproj; taskkill Millenia.exe on LNK1168
+    - Run DSP tests in Release and Debug when loop characteristics change (boundedness + decay-to-silence)
+    - pluginval for host validation (see .claude/skills/juce-plugin-testing)
+
+rules:
+  proposal: {}
+  specs: {}
+  design: {}
+  tasks: {}
+  apply:
+    tdd: true
+    test_command: see testing.runner
+  verify:
+    test_command: see testing.runner
+  archive: {}
