@@ -290,8 +290,8 @@ private:
     using AllpassStage = AllpassStageOf<DelayLineType>;
 
     // Every recirculating tank line (allpass1, delay1, allpass2, delay2)
-    // reads through this Thiran type. Size scales the lengths to fractional
-    // values, and Lagrange3rd at a fractional read is a low-pass whose loss
+    // reads through a Thiran line (ModulatedDelayLineType, declared below).
+    // Size scales the lengths to fractional values, and Lagrange3rd at a fractional read is a low-pass whose loss
     // compounds on every pass around the loop: measured plain-tank RT60 at
     // 16 kHz was 7.1 s at Size 1 but 3.8 s at 0.75 and 2.4 s at 0.5
     // (docs/dull-tone-research.md section 4.4). Thiran is flat in magnitude,
@@ -320,18 +320,22 @@ private:
     // below the "fast modulation" regime JUCE's Thiran docs warn about.
     //
     // Slice 2 adds two faster movers on these same lines. User Modulation at
-    // 1 ms / 0.7 Hz is ~0.0044 samples per sample. A Size glide is much
-    // faster. The old 300 ms linear Size glide (the historical worst case)
-    // moved branch B's allpass1 by 1.5 * 30.51 ms in 300 ms, ~0.153 samples
-    // per sample at any sample rate (one integer crossing every ~6.5
-    // samples). The rate-limited glide (defaultSizeGlideMaxRate) is far below
-    // that, but the argument below holds for any rate. Neither can
-    // destabilise JUCE's Thiran: it keeps the fraction in [0.618, 1.618), so its one
-    // pole |alpha| stays <= 0.236 whatever the rate. The "fast modulation"
-    // cost is only a short transient where alpha jumps at each integer
-    // crossing, decaying by ~12.5 dB per sample. Measured as a click
-    // (DattorroTankSpaceTests' "Size glide 1 -> 2 is click-free"): max sample
-    // delta during the glide vs steady state, logged there, asserted <= 3x.
+    // 1 ms / 0.7 Hz changes the delay by up to ~0.0044 samples per sample.
+    // A Size glide can move it much faster. The old 300 ms linear Size glide
+    // (the historical worst case) moved branch B's allpass1 by 1.5 * 30.51 ms
+    // in 300 ms, ~0.153 samples of delay per sample at any sample rate, i.e.
+    // one integer crossing every ~6.5 samples. The current rate-limited glide
+    // (defaultSizeGlideMaxRate) is far slower, but the stability argument
+    // below holds for any rate:
+    //  - JUCE's Thiran keeps the fractional part of the delay in
+    //    [0.618, 1.618), so its one-pole coefficient satisfies |alpha| <= 0.236
+    //    whatever the rate. Fast movement therefore cannot destabilise it.
+    //  - The only cost of fast movement is a short transient each time the
+    //    delay crosses an integer and alpha jumps; that transient decays by
+    //    ~12.5 dB per sample (20 * log10 (0.236)).
+    // That transient is measured as a click in DattorroTankSpaceTests' "Size
+    // glide 1 -> 2 is click-free": the max sample delta during the glide is
+    // compared with steady state (logged there, asserted <= 3x).
     using ModulatedDelayLineType = juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Thiran>;
     using ModulatedAllpassStage = AllpassStageOf<ModulatedDelayLineType>;
 
