@@ -2,22 +2,7 @@
 
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
-
-//==============================================================================
-// Phase 6: the Pitch Shift knob is bipolar (-24..+24 st, centred on 0), so the
-// default LookAndFeel_V4 rotary fill (which always fills from the range
-// MINIMUM) would visually read as "mostly cranked up" even at the neutral
-// default of +12st. This override fills from the ZERO-value angle instead,
-// matching how a bipolar EQ-style knob is expected to read. Only applied to
-// the Pitch Shift slider -- every other Phase 5 parameter is naturally
-// unipolar (0..something) and needs no special handling.
-class BipolarRotaryLookAndFeel : public juce::LookAndFeel_V4
-{
-public:
-    void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
-                            float sliderPos, float rotaryStartAngle, float rotaryEndAngle,
-                            juce::Slider& slider) override;
-};
+#include "UI/MilleniaLookAndFeel.h"
 
 //==============================================================================
 class MilleniaAudioProcessorEditor  : public juce::AudioProcessorEditor
@@ -30,52 +15,57 @@ public:
     void resized() override;
 
 private:
-    void configureRotary (juce::Slider& slider, juce::Label& label, const juce::String& labelText);
+    // A slider plus its caption label, laid out together as one knob cell.
+    struct Knob { juce::Slider* slider; juce::Label* label; };
+
+    void configureRotary (juce::Slider& slider, juce::Label& label, const juce::String& labelText,
+                          bool hero = false, juce::Colour accent = MilleniaColours::aqua);
+    void configureNote (juce::Label& note, const juce::String& text);
+    void layoutKnob (juce::Rectangle<int> cell, const Knob& knob, int knobSize);
+    void updatePresetHighlight();
 
     MilleniaAudioProcessor& audioProcessor;
 
-    BipolarRotaryLookAndFeel bipolarLookAndFeel;
+    MilleniaLookAndFeel milleniaLnf;
+
+    // Geometry computed in resized() and reused by paint().
+    static constexpr int numHeroes = 4, numGroups = 4;
+    juce::Rectangle<int> headerBounds, finePanelBounds;
+    juce::Rectangle<int> heroPanelBounds[numHeroes], heroTitleBounds[numHeroes];
+    juce::Rectangle<int> groupTitleBounds[numGroups];
+    int groupDividerX[numGroups] {};   // x of the divider left of each group; 0 = none
+    const juce::String heroTitles[numHeroes] { "Pitch", "Decay", "Size", "Output" };
+    const juce::String groupTitles[numGroups] { "Shimmer", "Space", "Wet EQ", "Hold" };
+
+    // One-line muted notes under the Decay and Size knobs.
+    juce::Label decayNote, sizeNote;
 
     juce::Slider pitchShiftSlider, decaySlider, shimmerAmountSlider, shimmerFeedbackSlider, shimmerToneSlider, dampingSlider, widthSlider, mixSlider, freezeSlider, loopLengthSlider, loopMixSlider;
     juce::Slider preDelaySlider, lowCutSlider, highCutSlider, airSlider, sizeSlider, modulationSlider;
     juce::Label  pitchShiftLabel,  decayLabel,  shimmerAmountLabel,  shimmerFeedbackLabel,  shimmerToneLabel,  dampingLabel,  widthLabel,  mixLabel,  freezeLabel,  loopLengthLabel,  loopMixLabel;
     juce::Label  preDelayLabel,  lowCutLabel,  highCutLabel,  airLabel,  sizeLabel,  modulationLabel;
 
-    // Shows the Decay knob's tooltip (the RT60 ceiling note).
+    // Shows the slider tooltips (e.g. the Decay RT60 ceiling note).
     juce::TooltipWindow tooltipWindow { this };
     juce::ToggleButton bypassButton { "Bypass" };
 
-    // 2026-08-22 (recovered by user request, see freezeSlider/freezeAttachment
-    // above -- Freeze Amount is now a continuous dial, not a bool parameter):
-    // a quick-access toggle in the top bar, left of bypassButton (moved there
-    // from above the Freeze Amount knob per a follow-up request) -- NOT
-    // itself an APVTS-attached parameter -- same "GUI only ever drives an
-    // attached slider, never the processor/APVTS directly" convention the
-    // pitch-shift preset buttons already use (see their onClick comment).
-    // Checking it jumps freezeSlider to 1.0 after remembering its current
-    // value in freezeValueBeforeQuickToggle; unchecking restores that
-    // remembered value. Deliberately does NOT track manual drags of
-    // freezeSlider afterward (no listener keeping the checkbox's state in
-    // sync) -- kept as a simple one-shot jump/recall gesture, matching this
-    // project's "functional, not final-polish" editor scope.
+    // Quick full-freeze toggle in the Hold group header. Not APVTS-attached:
+    // like the pitch presets it only drives an attached slider (freezeSlider),
+    // never the processor. Checking remembers the dial's value and jumps it to
+    // 1.0; unchecking restores the remembered value. Manual drags of
+    // freezeSlider are deliberately not tracked afterwards.
     juce::ToggleButton freezeQuickToggle { "Freeze" };
     float freezeValueBeforeQuickToggle = 0.0f;
 
-    // Infinite mode (see ParamIDs::infinite): unlike freezeQuickToggle above,
-    // a real APVTS-attached bool toggle (infiniteAttachment below), same
-    // pattern as bypassButton. Sits in the top bar left of freezeQuickToggle.
+    // APVTS-attached bool toggles (see ParamIDs::infinite / formantCorrection).
     juce::ToggleButton infiniteToggle { "Infinite" };
+    juce::ToggleButton formantCorrectionToggle { "Formant" };
 
-    // Formant Correction (see ParamIDs::formantCorrection): APVTS-attached
-    // bool toggle (formantCorrectionAttachment below), same pattern as
-    // infiniteToggle. Sits in the top bar left of infiniteToggle.
-    juce::ToggleButton formantCorrectionToggle { "Formant Correction" };
-
-    juce::TextButton presetNeg12Button { "-12 st" };
-    juce::TextButton preset0Button  { "0 st" };
-    juce::TextButton preset7Button  { "+7 st" };
-    juce::TextButton preset12Button { "+12 st" };
-    juce::TextButton preset19Button { "+19 st" };
+    juce::TextButton presetNeg12Button { "-12" };
+    juce::TextButton preset0Button  { "0" };
+    juce::TextButton preset7Button  { "+7" };
+    juce::TextButton preset12Button { "+12" };
+    juce::TextButton preset19Button { "+19" };
 
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
