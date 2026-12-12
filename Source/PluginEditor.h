@@ -18,6 +18,38 @@ private:
     // A slider plus its caption label, laid out together as one knob cell.
     struct Knob { juce::Slider* slider; juce::Label* label; };
 
+    static constexpr int numHeroes = 4, numGroups = 4;
+
+    // What fills the bottom row of a hero panel, under its knob.
+    enum class HeroExtra { presetChips, note, bypass };
+
+    // One hero panel: its title, knob, bottom-row content and the geometry
+    // computed in resized() and reused by paint(). `note` is used by
+    // HeroExtra::note only. Reordering the table cannot misplace the extras.
+    struct HeroPanel
+    {
+        juce::String title;
+        Knob knob;
+        HeroExtra extra;
+        juce::Label* note;
+        juce::Rectangle<int> panelBounds, titleBounds;
+    };
+
+    // A toggle in a fine-bar group header, with its width.
+    struct HeaderToggle { juce::ToggleButton* button; int width; };
+
+    // One fine-bar group. headerToggles are listed left to right and
+    // right-aligned in the header. dividerX is the x of the divider left of
+    // the group (0 = none).
+    struct FineGroup
+    {
+        juce::String title;
+        std::vector<Knob> knobs;
+        std::vector<HeaderToggle> headerToggles;
+        juce::Rectangle<int> titleBounds;
+        int dividerX = 0;
+    };
+
     void configureRotary (juce::Slider& slider, juce::Label& label, const juce::String& labelText,
                           bool hero = false, juce::Colour accent = MilleniaColours::aqua);
     void configureNote (juce::Label& note, const juce::String& text);
@@ -28,14 +60,11 @@ private:
 
     MilleniaLookAndFeel milleniaLnf;
 
-    // Geometry computed in resized() and reused by paint().
-    static constexpr int numHeroes = 4, numGroups = 4;
+    // Layout tables (filled once in the constructor) and the geometry
+    // computed in resized() and reused by paint().
     juce::Rectangle<int> headerBounds, finePanelBounds;
-    juce::Rectangle<int> heroPanelBounds[numHeroes], heroTitleBounds[numHeroes];
-    juce::Rectangle<int> groupTitleBounds[numGroups];
-    int groupDividerX[numGroups] {};   // x of the divider left of each group; 0 = none
-    const juce::String heroTitles[numHeroes] { "Pitch", "Decay", "Size", "Output" };
-    const juce::String groupTitles[numGroups] { "Shimmer", "Space", "Wet EQ", "Hold" };
+    std::array<HeroPanel, numHeroes> heroPanels {};
+    std::array<FineGroup, numGroups> fineGroups {};
 
     // One-line muted notes under the Decay and Size knobs.
     juce::Label decayNote, sizeNote;

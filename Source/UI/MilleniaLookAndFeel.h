@@ -25,14 +25,23 @@ namespace MilleniaColours
 }
 
 //==============================================================================
+// Component property keys read by MilleniaLookAndFeel (set by the editor).
+namespace MilleniaProps
+{
+    constexpr const char* bipolar   = "bipolar"; // Slider: value arc grows from the centre
+    constexpr const char* hero      = "hero";    // Slider: larger value text, caption height
+    constexpr const char* smallPill = "small";   // Button: compact pill
+}
+
+//==============================================================================
 // One LookAndFeel for the whole editor: 270-degree rotary knobs, pill toggles
 // and chip-style preset buttons.
 //
 // Per-component options are read from component properties so the editor does
 // not need several subclasses:
-//   Slider  "bipolar" (bool)  value arc grows from the centre (Pitch Shift)
-//   Slider  "hero"    (bool)  larger value text
-//   Button  "small"   (bool)  compact pill (group-header toggles)
+//   Slider  MilleniaProps::bipolar (bool)  value arc grows from the centre (Pitch Shift)
+//   Slider  MilleniaProps::hero    (bool)  larger value text
+//   Button  MilleniaProps::smallPill (bool)  compact pill (group-header toggles)
 // The value-arc colour comes from the slider's rotarySliderFillColourId.
 class MilleniaLookAndFeel : public juce::LookAndFeel_V4
 {
@@ -59,11 +68,11 @@ public:
         const auto area   = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height);
         const auto centre = area.getCentre();
         const float d     = juce::jmin (area.getWidth(), area.getHeight());
-        const float arcR  = 0.40f * d;
-        const float lineW = 0.07f * d;
+        const float arcR  = arcRadiusRatio * d;
+        const float lineW = arcWidthRatio * d;
 
         const float angle = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
-        const bool bipolar = (bool) slider.getProperties().getWithDefault ("bipolar", false);
+        const bool bipolar = (bool) slider.getProperties().getWithDefault (MilleniaProps::bipolar, false);
 
         auto strokeArc = [&] (float from, float to, juce::Colour colour)
         {
@@ -89,24 +98,25 @@ public:
                        slider.findColour (juce::Slider::rotarySliderFillColourId));
         }
 
-        const float bodyR = 0.29f * d;
+        const float bodyR = bodyRadiusRatio * d;
         g.setColour (MilleniaColours::knobBody);
         g.fillEllipse (centre.x - bodyR, centre.y - bodyR, bodyR * 2.0f, bodyR * 2.0f);
         g.setColour (MilleniaColours::knobRim);
-        g.drawEllipse (centre.x - bodyR, centre.y - bodyR, bodyR * 2.0f, bodyR * 2.0f, 0.015f * d + 0.5f);
+        g.drawEllipse (centre.x - bodyR, centre.y - bodyR, bodyR * 2.0f, bodyR * 2.0f, rimWidthRatio * d + 0.5f);
 
         auto polar = [&] (float r)
         {
             return juce::Point<float> (centre.x + r * std::sin (angle), centre.y - r * std::cos (angle));
         };
         g.setColour (MilleniaColours::pointer);
-        g.drawLine (juce::Line<float> (polar (0.11f * d), polar (0.25f * d)), 0.05f * d);
+        g.drawLine (juce::Line<float> (polar (pointerInnerRatio * d), polar (pointerOuterRatio * d)),
+                    pointerWidthRatio * d);
     }
 
     juce::Label* createSliderTextBox (juce::Slider& slider) override
     {
         auto* label = LookAndFeel_V4::createSliderTextBox (slider);
-        const bool hero = (bool) slider.getProperties().getWithDefault ("hero", false);
+        const bool hero = (bool) slider.getProperties().getWithDefault (MilleniaProps::hero, false);
         label->setFont (juce::Font (juce::FontOptions (hero ? 14.0f : 11.5f, juce::Font::bold)));
         label->setJustificationType (juce::Justification::centred);
         return label;
@@ -136,7 +146,7 @@ public:
 
     void drawToggleButton (juce::Graphics& g, juce::ToggleButton& button, bool highlighted, bool /*down*/) override
     {
-        const bool small = (bool) button.getProperties().getWithDefault ("small", false);
+        const bool small = (bool) button.getProperties().getWithDefault (MilleniaProps::smallPill, false);
         const bool on    = button.getToggleState();
         const auto bounds = button.getLocalBounds().toFloat().reduced (0.5f);
 
@@ -166,9 +176,9 @@ public:
             fill = fill.brighter (0.08f);
 
         g.setColour (fill);
-        g.fillRoundedRectangle (bounds, 8.0f);
+        g.fillRoundedRectangle (bounds, chipCornerRadius);
         g.setColour (on ? MilleniaColours::aqua : MilleniaColours::pillOffEdge);
-        g.drawRoundedRectangle (bounds, 8.0f, 1.0f);
+        g.drawRoundedRectangle (bounds, chipCornerRadius, 1.0f);
     }
 
     void drawButtonText (juce::Graphics& g, juce::TextButton& button, bool, bool) override
@@ -178,4 +188,16 @@ public:
         g.setFont (juce::Font (juce::FontOptions (11.0f, on ? juce::Font::bold : juce::Font::plain)));
         g.drawFittedText (button.getButtonText(), button.getLocalBounds(), juce::Justification::centred, 1);
     }
+
+private:
+    // Knob geometry as fractions of the knob's diameter d.
+    static constexpr float arcRadiusRatio    = 0.40f;  // value/track arc radius
+    static constexpr float arcWidthRatio     = 0.07f;  // arc stroke width
+    static constexpr float bodyRadiusRatio   = 0.29f;  // inner knob disc
+    static constexpr float rimWidthRatio     = 0.015f;  // disc rim stroke (plus a 0.5 px floor)
+    static constexpr float pointerInnerRatio = 0.11f;  // pointer line start radius
+    static constexpr float pointerOuterRatio = 0.25f;  // pointer line end radius
+    static constexpr float pointerWidthRatio = 0.05f;
+
+    static constexpr float chipCornerRadius = 8.0f;    // preset chips
 };
