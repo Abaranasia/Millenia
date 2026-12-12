@@ -6,6 +6,30 @@ namespace
     constexpr int windowWidth  = 1120;
     constexpr int windowHeight = 500;
 
+    // Layout metrics, in pixels.
+    constexpr int outerMarginX = 24, outerMarginY = 20;
+    constexpr int panelGap       = 14;   // between header, hero panels and fine bar
+    constexpr int headerHeight   = 36;
+    constexpr int finePanelHeight = 140;
+    constexpr float panelCornerRadius = 12.0f;
+
+    // Hero panels.
+    constexpr int heroInsetX = 16, heroInsetY = 14;
+    constexpr int heroTitleHeight = 14, heroTitleGap = 8;
+    constexpr int heroBottomRowHeight = 28;   // chips / note / Bypass under the knob
+    constexpr int heroKnobSize = 120, heroCaptionHeight = 18;
+    constexpr int chipGap = 5, chipMaxWidth = 44, chipHeight = 26, numChips = 5;
+    constexpr int bypassWidth = 84, bypassHeight = 28;
+
+    // Fine bar.
+    constexpr int fineInsetX = 18, fineInsetY = 14;
+    constexpr int groupDividerGap = 22;      // space right of a group divider
+    constexpr int groupHeaderHeight = 20, groupHeaderGap = 4;
+    constexpr int headerToggleGap = 5;
+    constexpr int fineKnobSize = 52, fineCaptionHeight = 14;
+    // Header toggle widths, sized to their label text.
+    constexpr int formantToggleWidth = 62, freezeToggleWidth = 52, infiniteToggleWidth = 62;
+
     juce::Font captionFont (float size, float kerning)
     {
         return juce::Font (juce::FontOptions (size, juce::Font::bold)).withExtraKerningFactor (kerning);
@@ -25,11 +49,35 @@ MilleniaAudioProcessorEditor::MilleniaAudioProcessorEditor (MilleniaAudioProcess
 {
     setLookAndFeel (&milleniaLnf);
 
+    // Layout tables: titles, knobs and per-panel extras live side by side so
+    // resized() and paint() never rely on a matching index across arrays.
+    heroPanels = {{
+        { "Pitch",  { &pitchShiftSlider, &pitchShiftLabel }, HeroExtra::presetChips, nullptr },
+        { "Decay",  { &decaySlider,      &decayLabel },      HeroExtra::note,        &decayNote },
+        { "Size",   { &sizeSlider,       &sizeLabel },       HeroExtra::note,        &sizeNote },
+        { "Output", { &mixSlider,        &mixLabel },        HeroExtra::bypass,      nullptr },
+    }};
+
+    fineGroups[0] = { "Shimmer",
+                      { { &shimmerAmountSlider, &shimmerAmountLabel }, { &shimmerFeedbackSlider, &shimmerFeedbackLabel },
+                        { &shimmerToneSlider, &shimmerToneLabel } },
+                      { { &formantCorrectionToggle, formantToggleWidth } } };
+    fineGroups[1] = { "Space",
+                      { { &preDelaySlider, &preDelayLabel }, { &dampingSlider, &dampingLabel },
+                        { &widthSlider, &widthLabel }, { &modulationSlider, &modulationLabel } },
+                      {} };
+    fineGroups[2] = { "Wet EQ",
+                      { { &lowCutSlider, &lowCutLabel }, { &highCutSlider, &highCutLabel }, { &airSlider, &airLabel } },
+                      {} };
+    fineGroups[3] = { "Hold",
+                      { { &freezeSlider, &freezeLabel }, { &loopLengthSlider, &loopLengthLabel }, { &loopMixSlider, &loopMixLabel } },
+                      { { &freezeQuickToggle, freezeToggleWidth }, { &infiniteToggle, infiniteToggleWidth } } };
+
     const auto gold = MilleniaColours::gold;
 
     // Hero knobs (large, gold).
     configureRotary (pitchShiftSlider, pitchShiftLabel, "Pitch Shift", true, gold);
-    pitchShiftSlider.getProperties().set ("bipolar", true);
+    pitchShiftSlider.getProperties().set (MilleniaProps::bipolar, true);
     configureRotary (decaySlider, decayLabel, "Decay", true, gold);
     decaySlider.setTextValueSuffix (" s");
     decaySlider.setNumDecimalPlacesToDisplay (2);
@@ -80,7 +128,7 @@ MilleniaAudioProcessorEditor::MilleniaAudioProcessorEditor (MilleniaAudioProcess
     for (auto* toggle : { &bypassButton, &freezeQuickToggle, &infiniteToggle, &formantCorrectionToggle })
         addAndMakeVisible (toggle);
     for (auto* toggle : { &freezeQuickToggle, &infiniteToggle, &formantCorrectionToggle })
-        toggle->getProperties().set ("small", true);
+        toggle->getProperties().set (MilleniaProps::smallPill, true);
 
     // Quick full-freeze: remember the dial's value, jump to 1.0, restore on
     // uncheck. Goes through freezeSlider.setValue(), never the processor.
@@ -150,7 +198,7 @@ void MilleniaAudioProcessorEditor::configureRotary (juce::Slider& slider, juce::
     slider.setRotaryParameters (MilleniaLookAndFeel::arcStart, MilleniaLookAndFeel::arcEnd, true);
     slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, hero ? 90 : 68, hero ? 22 : 16);
     slider.setColour (juce::Slider::rotarySliderFillColourId, accent);
-    slider.getProperties().set ("hero", hero);
+    slider.getProperties().set (MilleniaProps::hero, hero);
     addAndMakeVisible (slider);
 
     label.setText (labelText.toUpperCase(), juce::dontSendNotification);
@@ -182,11 +230,13 @@ void MilleniaAudioProcessorEditor::updatePresetHighlight()
 }
 
 // Lays out one knob: caption on top, the slider (knob + value box) below,
-// with the knob itself capped at knobSize and centred in the cell.
+// with the knob itself capped at knobSize and centred in the cell. The caption
+// height follows the slider's "hero" property, the same flag that sizes its text.
 void MilleniaAudioProcessorEditor::layoutKnob (juce::Rectangle<int> cell, const Knob& knob, int knobSize)
 {
     const int valueBoxHeight = knob.slider->getTextBoxHeight();
-    knob.label->setBounds (cell.removeFromTop (knobSize >= 100 ? 18 : 14));
+    const bool hero = (bool) knob.slider->getProperties().getWithDefault (MilleniaProps::hero, false);
+    knob.label->setBounds (cell.removeFromTop (hero ? heroCaptionHeight : fineCaptionHeight));
     knob.slider->setBounds (cell.withSizeKeepingCentre (cell.getWidth(),
                                                         juce::jmin (cell.getHeight(), knobSize + valueBoxHeight)));
 }
@@ -211,126 +261,110 @@ void MilleniaAudioProcessorEditor::paint (juce::Graphics& g)
     auto drawPanel = [&] (juce::Rectangle<int> r)
     {
         g.setColour (panel);
-        g.fillRoundedRectangle (r.toFloat(), 12.0f);
+        g.fillRoundedRectangle (r.toFloat(), panelCornerRadius);
         g.setColour (panelBorder);
-        g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 12.0f, 1.0f);
+        g.drawRoundedRectangle (r.toFloat().reduced (0.5f), panelCornerRadius, 1.0f);
     };
 
-    const auto titleFont = captionFont (10.5f, 0.14f);
-    g.setFont (titleFont);
-    g.setColour (aqua);
+    g.setFont (captionFont (10.5f, 0.14f));
 
-    for (int i = 0; i < numHeroes; ++i)
+    for (auto& hero : heroPanels)
     {
-        drawPanel (heroPanelBounds[i]);
+        drawPanel (hero.panelBounds);
         g.setColour (aqua);
-        g.drawText (heroTitles[i].toUpperCase(), heroTitleBounds[i], juce::Justification::centredLeft, false);
+        g.drawText (hero.title.toUpperCase(), hero.titleBounds, juce::Justification::centredLeft, false);
     }
 
     drawPanel (finePanelBounds);
-    for (int i = 0; i < numGroups; ++i)
+    for (auto& group : fineGroups)
     {
         g.setColour (aqua);
-        g.drawText (groupTitles[i].toUpperCase(), groupTitleBounds[i], juce::Justification::centredLeft, false);
+        g.drawText (group.title.toUpperCase(), group.titleBounds, juce::Justification::centredLeft, false);
 
-        if (groupDividerX[i] > 0)
+        if (group.dividerX > 0)
         {
+            // Same vertical inset as the fine panel's content, so the divider mirrors it.
             g.setColour (divider);
-            g.fillRect (groupDividerX[i], finePanelBounds.getY() + 14, 1, finePanelBounds.getHeight() - 28);
+            g.fillRect (group.dividerX, finePanelBounds.getY() + fineInsetY, 1, finePanelBounds.getHeight() - 2 * fineInsetY);
         }
     }
 }
 
 void MilleniaAudioProcessorEditor::resized()
 {
-    auto area = getLocalBounds().reduced (24, 20);
-    constexpr int gap = 14;
+    auto area = getLocalBounds().reduced (outerMarginX, outerMarginY);
 
-    headerBounds = area.removeFromTop (36);
-    area.removeFromTop (gap);
-    finePanelBounds = area.removeFromBottom (140);
-    area.removeFromBottom (gap);
+    headerBounds = area.removeFromTop (headerHeight);
+    area.removeFromTop (panelGap);
+    finePanelBounds = area.removeFromBottom (finePanelHeight);
+    area.removeFromBottom (panelGap);
 
     // Hero band: four equal panels filling the space between header and fine bar.
-    const int heroWidth = (area.getWidth() - gap * (numHeroes - 1)) / numHeroes;
-    const Knob heroKnobs[numHeroes] { { &pitchShiftSlider, &pitchShiftLabel }, { &decaySlider, &decayLabel },
-                                      { &sizeSlider, &sizeLabel },             { &mixSlider, &mixLabel } };
-    for (int i = 0; i < numHeroes; ++i)
+    const int heroWidth = (area.getWidth() - panelGap * (numHeroes - 1)) / numHeroes;
+    for (auto& hero : heroPanels)
     {
         auto panelArea = area.removeFromLeft (heroWidth);
-        area.removeFromLeft (gap);
-        heroPanelBounds[i] = panelArea;
+        area.removeFromLeft (panelGap);
+        hero.panelBounds = panelArea;
 
-        auto inner = panelArea.reduced (16, 14);
-        heroTitleBounds[i] = inner.removeFromTop (14);
-        inner.removeFromTop (8);
+        auto inner = panelArea.reduced (heroInsetX, heroInsetY);
+        hero.titleBounds = inner.removeFromTop (heroTitleHeight);
+        inner.removeFromTop (heroTitleGap);
 
-        auto bottomRow = inner.removeFromBottom (28);
-        layoutKnob (inner, heroKnobs[i], 120);
+        auto bottomRow = inner.removeFromBottom (heroBottomRowHeight);
+        layoutKnob (inner, hero.knob, heroKnobSize);
 
-        if (i == 0) // preset chips under Pitch Shift
+        switch (hero.extra)
         {
-            constexpr int chipGap = 5;
-            const int chipWidth = juce::jmin (44, (bottomRow.getWidth() - 4 * chipGap) / 5);
-            auto chips = bottomRow.withSizeKeepingCentre (5 * chipWidth + 4 * chipGap, 26);
-            for (auto* chip : { &presetNeg12Button, &preset0Button, &preset7Button, &preset12Button, &preset19Button })
+            case HeroExtra::presetChips:
             {
-                chip->setBounds (chips.removeFromLeft (chipWidth));
-                chips.removeFromLeft (chipGap);
+                const int chipWidth = juce::jmin (chipMaxWidth, (bottomRow.getWidth() - (numChips - 1) * chipGap) / numChips);
+                auto chips = bottomRow.withSizeKeepingCentre (numChips * chipWidth + (numChips - 1) * chipGap, chipHeight);
+                for (auto* chip : { &presetNeg12Button, &preset0Button, &preset7Button, &preset12Button, &preset19Button })
+                {
+                    chip->setBounds (chips.removeFromLeft (chipWidth));
+                    chips.removeFromLeft (chipGap);
+                }
+                break;
             }
+            case HeroExtra::note:
+                hero.note->setBounds (bottomRow);
+                break;
+            case HeroExtra::bypass:
+                bypassButton.setBounds (bottomRow.withSizeKeepingCentre (bypassWidth, bypassHeight));
+                break;
         }
-        else if (i == 1)
-            decayNote.setBounds (bottomRow);
-        else if (i == 2)
-            sizeNote.setBounds (bottomRow);
-        else
-            bypassButton.setBounds (bottomRow.withSizeKeepingCentre (84, 28));
     }
 
     // Fine bar: four groups sized in proportion to their knob count.
-    struct Group { std::vector<Knob> knobs; juce::ToggleButton* headerToggles[2]; int toggleWidths[2]; };
-    const Group groups[numGroups]
-    {
-        { { { &shimmerAmountSlider, &shimmerAmountLabel }, { &shimmerFeedbackSlider, &shimmerFeedbackLabel },
-            { &shimmerToneSlider, &shimmerToneLabel } },                        { &formantCorrectionToggle, nullptr }, { 62, 0 } },
-        { { { &preDelaySlider, &preDelayLabel }, { &dampingSlider, &dampingLabel },
-            { &widthSlider, &widthLabel }, { &modulationSlider, &modulationLabel } }, { nullptr, nullptr },            { 0, 0 } },
-        { { { &lowCutSlider, &lowCutLabel }, { &highCutSlider, &highCutLabel }, { &airSlider, &airLabel } },
-                                                                                { nullptr, nullptr },                  { 0, 0 } },
-        { { { &freezeSlider, &freezeLabel }, { &loopLengthSlider, &loopLengthLabel }, { &loopMixSlider, &loopMixLabel } },
-                                                                                { &freezeQuickToggle, &infiniteToggle }, { 52, 62 } },
-    };
-
-    auto fineInner = finePanelBounds.reduced (18, 14);
+    auto fineInner = finePanelBounds.reduced (fineInsetX, fineInsetY);
     int totalKnobs = 0;
-    for (auto& group : groups)
+    for (auto& group : fineGroups)
         totalKnobs += (int) group.knobs.size();
 
     const int fineWidth = fineInner.getWidth();
     for (int i = 0; i < numGroups; ++i)
     {
-        const int knobCount = (int) groups[i].knobs.size();
+        auto& group = fineGroups[(size_t) i];
+        const int knobCount = (int) group.knobs.size();
         auto slice = fineInner.removeFromLeft (i == numGroups - 1 ? fineInner.getWidth()
                                                                   : fineWidth * knobCount / totalKnobs);
-        groupDividerX[i] = i == 0 ? 0 : slice.getX();
+        group.dividerX = i == 0 ? 0 : slice.getX();
         if (i > 0)
-            slice.removeFromLeft (22); // space right of the divider
+            slice.removeFromLeft (groupDividerGap);
 
-        auto header = slice.removeFromTop (20);
-        slice.removeFromTop (4);
-        groupTitleBounds[i] = header;
-
-        // Header toggles are right-aligned, rightmost first.
-        for (int t = 1; t >= 0; --t)
-            if (auto* toggle = groups[i].headerToggles[t])
-            {
-                toggle->setBounds (header.removeFromRight (groups[i].toggleWidths[t]));
-                header.removeFromRight (5);
-            }
-        groupTitleBounds[i] = groupTitleBounds[i].withRight (header.getRight());
+        // The title takes what is left of the header after the right-aligned
+        // toggles (listed left to right, so placed from the rightmost).
+        group.titleBounds = slice.removeFromTop (groupHeaderHeight);
+        slice.removeFromTop (groupHeaderGap);
+        for (auto it = group.headerToggles.rbegin(); it != group.headerToggles.rend(); ++it)
+        {
+            it->button->setBounds (group.titleBounds.removeFromRight (it->width));
+            group.titleBounds.removeFromRight (headerToggleGap);
+        }
 
         const int cellWidth = slice.getWidth() / knobCount;
-        for (auto& knob : groups[i].knobs)
-            layoutKnob (slice.removeFromLeft (cellWidth), knob, 52);
+        for (auto& knob : group.knobs)
+            layoutKnob (slice.removeFromLeft (cellWidth), knob, fineKnobSize);
     }
 }
